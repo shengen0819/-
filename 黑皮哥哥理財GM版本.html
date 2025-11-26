@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>利與提領策略計算機 & 勞保老年年金模擬器</title>
+    <style>
+        /* 基礎樣式 (CSS) */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1000px; margin: 0 auto; padding: 20px; background-color: #f0f4f7; color: #333; }
+        h1 { color: #004d40; border-bottom: 3px solid #004d40; padding-bottom: 10px; text-align: center; }
+        h2 { color: #00695c; margin-top: 30px; border-left: 5px solid #00695c; padding-left: 10px; }
+        .calculator-container { display: flex; gap: 20px; margin-top: 20px; }
+        .section { flex: 1; background-color: #ffffff; padding: 25px; border-radius: 12px; box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1); }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; font-weight: bold; color: #333; }
+        .input-group input[type="number"] { width: 95%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 16px; margin-bottom: 5px; }
+        /* 滑桿樣式調整 */
+        .slider-wrapper { margin-top: 5px; margin-bottom: 15px; }
+        .slider { width: 100%; height: 8px; background: #ddd; border-radius: 4px; }
+        
+        .result-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .result-table th, .result-table td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+        .result-table th { background-color: #e0f2f1; color: #004d40; font-weight: bold; }
+        .highlight { background-color: #c8e6c9; font-weight: bold; }
+        .result-box { background-color: #e8f5e9; border: 2px solid #2e7d32; padding: 15px; border-radius: 8px; font-size: 1.2em; font-weight: bold; color: #2e7d32; text-align: center; margin-top: 15px; }
+        .note { font-size: 0.85em; color: #757575; margin-top: 15px; border-left: 3px solid #ff9800; padding-left: 10px; }
+
+        /* 打印按鈕樣式 */
+        .print-button { 
+            display: block; width: 200px; margin: 20px auto; padding: 12px; 
+            background-color: #ff9800; color: white; border: none; border-radius: 6px; 
+            cursor: pointer; font-size: 18px; font-weight: bold; 
+            transition: background-color 0.3s;
+        }
+        .print-button:hover { background-color: #e68900; }
+
+        /* 打印專用樣式：隱藏不需要打印的元素 */
+        @media print {
+            .print-button, .slider-wrapper { display: none; }
+            body { background-color: white; padding: 0; }
+            .section { box-shadow: none; border: 1px solid #ccc; margin-bottom: 15px; }
+            /* 讓計算機結果區塊居中 */
+            .calculator-container { display: block; }
+            .section { width: 100%; margin-bottom: 15px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>📈 勞保年金與提領策略模擬器</h1>
+    <button class="print-button" onclick="window.print()">🖨️ 打印結果 / 儲存為 PDF</button>
+
+    <div class="calculator-container">
+        
+        <div class="section">
+            <h2>💰 勞保老年年金模擬</h2>
+            <p class="note">請輸入您的預估數據。法定請領年齡預設為 64 歲。</p>
+
+            <div class="input-group">
+                <label for="avgSalary">平均月投保薪資 (最高 60 個月平均，元)</label>
+                <input type="number" id="avgSalary" value="45800" min="0" oninput="updateSliderAndCalculate('avgSalary', 'sliderAvgSalary')">
+                <div class="slider-wrapper">
+                    <input type="range" id="sliderAvgSalary" class="slider" min="0" max="60000" step="1000" oninput="updateInputAndCalculate('avgSalary', 'sliderAvgSalary')" style="width: 100%;">
+                </div>
+            </div>
+            <div class="input-group">
+                <label for="yearsOfService">投保年資 (年)</label>
+                <input type="number" id="yearsOfService" value="35" min="0" max="50" oninput="updateSliderAndCalculate('yearsOfService', 'sliderYearsOfService')">
+                 <div class="slider-wrapper">
+                    <input type="range" id="sliderYearsOfService" class="slider" min="0" max="50" step="1" oninput="updateInputAndCalculate('yearsOfService', 'sliderYearsOfService')" style="width: 100%;">
+                </div>
+            </div>
+            
+            <h3>➡️ 試算結果 (每月領取金額)</h3>
+            <div id="basePensionResult" class="result-box"></div>
+
+            <table class="result-table">
+                <thead>
+                    <tr>
+                        <th>請領年齡</th>
+                        <th>調整比率</th>
+                        <th>月領金額 (元)</th>
+                    </tr>
+                </thead>
+                <tbody id="laborPensionTableBody">
+                    </tbody>
+            </table>
+        </div>
+        
+        <div class="section">
+            <h2>💵 安全提領策略計算 ($4\%$ 規則)</h2>
+            <p class="note">請輸入您退休後每年預計的開支金額。</p>
+
+            <div class="input-group">
+                <label for="annualExpense">退休後每年預計開支 (元)</label>
+                <input type="number" id="annualExpense" value="800000" min="0" oninput="updateSliderAndCalculate('annualExpense', 'sliderAnnualExpense')">
+                <div class="slider-wrapper">
+                    <input type="range" id="sliderAnnualExpense" class="slider" min="0" max="2000000" step="10000" oninput="updateInputAndCalculate('annualExpense', 'sliderAnnualExpense')" style="width: 100%;">
+                </div>
+            </div>
+            
+            <h3>➡️ 目標資產需求</h3>
+
+            <div id="targetAssetResult" class="result-box"></div>
+
+            <table class="result-table">
+                <thead>
+                    <tr>
+                        <th>提領率 (SWR)</th>
+                        <th>計算公式</th>
+                        <th>目標總資產 (元)</th>
+                    </tr>
+                </thead>
+                <tbody id="withdrawalTableBody">
+                    </tbody>
+            </table>
+        </div>
+        
+    </div>
+
+    <script>
+        // JavaScript 程式碼：實現互動功能
+
+        // Helper function for currency formatting
+        function formatCurrency(number) {
+            return Math.round(number).toLocaleString('zh-TW');
+        }
+        
+        // =========================================================================
+        // 新增功能 2: 滑桿與輸入框同步更新
+        // =========================================================================
+        
+        /**
+         * 當使用者操作滑桿時，更新輸入框的數值並觸發計算。
+         * @param {string} inputId - 數值輸入框的 ID
+         * @param {string} sliderId - 滑桿的 ID
+         */
+        function updateInputAndCalculate(inputId, sliderId) {
+            const sliderValue = document.getElementById(sliderId).value;
+            const inputElement = document.getElementById(inputId);
+            
+            // 將滑桿值同步到輸入框
+            inputElement.value = sliderValue;
+
+            // 根據不同的輸入觸發不同的計算函數
+            if (inputId === 'avgSalary' || inputId === 'yearsOfService') {
+                calculateLaborPension();
+            } else if (inputId === 'annualExpense') {
+                calculateWithdrawalRate();
+            }
+        }
+        
+        /**
+         * 當使用者在輸入框輸入時，更新滑桿的位置並觸發計算。
+         * @param {string} inputId - 數值輸入框的 ID
+         * @param {string} sliderId - 滑桿的 ID
+         */
+        function updateSliderAndCalculate(inputId, sliderId) {
+            const inputValue = parseFloat(document.getElementById(inputId).value);
+            const sliderElement = document.getElementById(sliderId);
+            
+            // 確保輸入值在滑桿範圍內，並將輸入值同步到滑桿
+            const min = parseFloat(sliderElement.min);
+            const max = parseFloat(sliderElement.max);
+            const valueToSet = Math.min(Math.max(inputValue, min), max);
+            
+            sliderElement.value = valueToSet;
+            
+            // 觸發計算
+            if (inputId === 'avgSalary' || inputId === 'yearsOfService') {
+                calculateLaborPension();
+            } else if (inputId === 'annualExpense') {
+                calculateWithdrawalRate();
+            }
+        }
+
+
+        // =========================================================================
+        // 1. 勞保老年年金計算功能
+        // =========================================================================
+        function calculateLaborPension() {
+            const avgSalary = parseFloat(document.getElementById('avgSalary').value) || 0;
+            const yearsOfService = parseFloat(document.getElementById('yearsOfService').value) || 0;
+            const statutoryAge = 64; // 法定請領年齡
+
+            // 勞保年金計算公式 (擇優)
+            const formula1 = avgSalary * yearsOfService * 0.00775 + 3000;
+            const formula2 = avgSalary * yearsOfService * 0.0155;
+            
+            const basePension = Math.max(formula1, formula2);
+
+            document.getElementById('basePensionResult').innerHTML = `
+                基礎月領金額 (64 歲)：${formatCurrency(basePension)} 元
+            `;
+
+            const tbody = document.getElementById('laborPensionTableBody');
+            tbody.innerHTML = ''; // 清空舊結果
+
+            // 模擬不同年齡的請領情況
+            for (let age = statutoryAge - 5; age <= statutoryAge + 5; age++) {
+                if (age < statutoryAge - 5 || age > statutoryAge + 5) continue; // 限制在 ±5 年
+
+                const yearsDiff = age - statutoryAge; // 差額年數
+                const adjustmentRate = yearsDiff * 0.04; // 每年 ±4%
+                
+                // 實際調整百分比 (例如：-0.20 到 +0.20)
+                const actualAdjustment = 1 + adjustmentRate;
+                
+                const finalPension = basePension * actualAdjustment;
+                
+                let adjustmentText;
+                if (yearsDiff < 0) {
+                    adjustmentText = `減 ${Math.abs(yearsDiff) * 4}%`;
+                } else if (yearsDiff > 0) {
+                    adjustmentText = `增 ${yearsDiff * 4}%`;
+                } else {
+                    adjustmentText = '100% (基準)';
+                }
+
+                const isHighlight = age === statutoryAge;
+
+                const row = tbody.insertRow();
+                if (isHighlight) row.classList.add('highlight');
+
+                row.insertCell().textContent = age + ' 歲';
+                row.insertCell().textContent = adjustmentText;
+                row.insertCell().textContent = formatCurrency(finalPension);
+            }
+        }
+
+
+        // =========================================================================
+        // 2. 提領策略計算功能 ($4\%$ 規則)
+        // =========================================================================
+        function calculateWithdrawalRate() {
+            const annualExpense = parseFloat(document.getElementById('annualExpense').value) || 0;
+            
+            const rates = [
+                { rate: 0.04, description: '4% SWR (經典策略)' },
+                { rate: 0.035, description: '3.5% SWR (較保守)' },
+                { rate: 0.03, description: '3% SWR (極度保守)' }
+            ];
+
+            const target4Percent = annualExpense / 0.04;
+
+            document.getElementById('targetAssetResult').innerHTML = `
+                依據 4% 規則，目標總資產約為：${formatCurrency(target4Percent)} 元
+            `;
+
+            const tbody = document.getElementById('withdrawalTableBody');
+            tbody.innerHTML = ''; // 清空舊結果
+
+            rates.forEach(item => {
+                const targetAsset = annualExpense / item.rate;
+                
+                const row = tbody.insertRow();
+                if (item.rate === 0.04) row.classList.add('highlight');
+                
+                row.insertCell().textContent = `${(item.rate * 100).toFixed(1)}%`;
+                row.insertCell().textContent = `${formatCurrency(annualExpense)} 元 ÷ ${(item.rate * 100).toFixed(1)}%`;
+                row.insertCell().textContent = formatCurrency(targetAsset);
+            });
+        }
+
+        // 初始化：頁面載入時執行一次計算，顯示預設值，並同步滑桿位置
+        document.addEventListener('DOMContentLoaded', () => {
+            // 初始化勞保區
+            updateSliderAndCalculate('avgSalary', 'sliderAvgSalary');
+            updateSliderAndCalculate('yearsOfService', 'sliderYearsOfService');
+            // 初始化提領區
+            updateSliderAndCalculate('annualExpense', 'sliderAnnualExpense');
+        });
+
+    </script>
+
+</body>
+</html>
